@@ -61,6 +61,17 @@ for dp, _, fns in os.walk(SRC):
         entries.append((rel, raw))
 print("files:", len(entries))
 
+# An empty repo has no git database yet: the blobs/trees API returns 409.
+# Bootstrap with one contents-API commit, then use the git data API.
+try:
+    call("GET", f"/repos/{owner}/{REPO}/git/ref/heads/main")
+except RuntimeError:
+    call("PUT", f"/repos/{owner}/{REPO}/contents/.bootstrap", {
+        "message": "init",
+        "content": base64.b64encode(b"init").decode(),
+    })
+    print("bootstrapped empty repo")
+
 # --- blobs + tree ---
 tree = []
 for rel, raw in entries:

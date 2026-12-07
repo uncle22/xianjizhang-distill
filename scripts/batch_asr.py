@@ -16,7 +16,7 @@ from faster_whisper import WhisperModel
 DL = os.path.join(WS, "douyin-downloader-main", "Downloaded")
 OUT = os.path.join(WS, "transcripts")
 MODEL = os.path.join(WS, "models", "faster-whisper-small")
-WAV = os.path.join(WS, ".tmp", "batch.wav")
+WAV = os.path.join(WS, ".tmp", f"batch_{os.getpid()}.wav")
 LOG = os.path.join(WS, "transcript_progress.log")
 
 os.makedirs(OUT, exist_ok=True)
@@ -74,16 +74,22 @@ def to_audio(src):
 
 
 def main():
-    files = sorted(
+    shard, nshards = 0, 1
+    if len(sys.argv) >= 3:
+        shard, nshards = int(sys.argv[1]), int(sys.argv[2])
+
+    all_files = sorted(
         os.path.join(dp, f)
         for dp, _, fns in os.walk(DL)
         for f in fns
         if f.lower().endswith(".mp4")
     )
+    files = [p for i, p in enumerate(all_files) if i % nshards == shard]
     meta = load_manifest()
-    print(f"videos={len(files)}", flush=True)
+    print(f"shard {shard}/{nshards}: videos={len(files)} of {len(all_files)}", flush=True)
 
-    model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=6)
+    threads = 5 if nshards > 1 else 6
+    model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=threads)
     done = skipped = failed = 0
     t_all = time.time()
 
